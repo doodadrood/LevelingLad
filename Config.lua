@@ -61,6 +61,7 @@ local defaultConfig = {
     orderBookCache = {},     -- [itemId] = { timestamp = 0, listings = { { unitPrice, quantity }, ... }, unavailable = false }
     lastTopPlays = {},       -- Cached Top 5 immediate leveling plays
     lastRoadmap = nil,       -- Cached multi-step milestone roadmap
+    lastSupplyPlays = nil,   -- Cached Top 2 Waylaid Crates & Top 2 Craftsman's Writs
     activePlay = nil,        -- Currently tracked play in DetailWindow
     purchasedInMail = {},    -- [charKey] = { [itemId] = { count, spentCopper, updatedAt, lastBagCount } }
     snoozedPlays = {},       -- [snoozeKey] = { key, recipeId, outputItemId, itemName, itemLink, profession, skillLine, snoozedAt, expiresAt, reason }

@@ -12,10 +12,14 @@ local minimapButton = nil
 local minimapUsesLibDBIcon = false
 local eventFrame = CreateFrame("Frame")
 local playButtons = {}
+local supplyCrateButtons = {}
+local supplyWritButtons = {}
+local activeSideTab = "PROFESSIONS"
 local settingsCheckRows = {}
 local priceSourceButtons = {}
 local snoozedRows = {}
 local TOP_ROWS = 5
+local SUPPLY_TOP_ROWS = 2
 local MAX_SNOOZED_ROWS = 12
 
 local RECOVERY_CYCLE = { "VENDOR", "AH", "NONE" }
@@ -453,6 +457,121 @@ local function CreatePlayRowButton(parent, index, yOffset)
     btn.subText = subText
     btn.extraText = extraText
     btn.snoozeBtn = snoozeBtn
+    return btn
+end
+
+local function CreateSupplyRowButton(parent, frameName, yOffset)
+    local btn = CreateFrame("Button", frameName, parent)
+    if btn.SetSize then btn:SetSize(346, 62) end
+    if btn.SetPoint then btn:SetPoint("TOPLEFT", parent, "TOPLEFT", 12, yOffset) end
+    if btn.RegisterForClicks then
+        pcall(btn.RegisterForClicks, btn, "LeftButtonUp")
+    end
+    SetBackdropSafe(btn, 0.10, 0.13, 0.18, 0.94)
+
+    local mainText = btn.CreateFontString and btn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    if mainText then
+        if mainText.SetPoint then mainText:SetPoint("TOPLEFT", btn, "TOPLEFT", 8, -6) end
+        if mainText.SetWidth then mainText:SetWidth(330) end
+        if mainText.SetJustifyH then mainText:SetJustifyH("LEFT") end
+        if mainText.SetWordWrap then pcall(mainText.SetWordWrap, mainText, false) end
+    end
+
+    local subText = btn.CreateFontString and btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if subText then
+        if subText.SetPoint then subText:SetPoint("TOPLEFT", mainText, "BOTTOMLEFT", 0, -4) end
+        if subText.SetWidth then subText:SetWidth(330) end
+        if subText.SetJustifyH then subText:SetJustifyH("LEFT") end
+        if subText.SetWordWrap then pcall(subText.SetWordWrap, subText, false) end
+    end
+
+    local extraText = btn.CreateFontString and btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if extraText then
+        if extraText.SetPoint then extraText:SetPoint("TOPLEFT", subText, "BOTTOMLEFT", 0, -3) end
+        if extraText.SetWidth then extraText:SetWidth(330) end
+        if extraText.SetJustifyH then extraText:SetJustifyH("LEFT") end
+        if extraText.SetWordWrap then pcall(extraText.SetWordWrap, extraText, false) end
+    end
+
+    btn:SetScript("OnClick", function()
+        if btn._play then
+            LL.DetailWindow.ShowPlay(btn._play)
+        elseif btn._needsAHScan then
+            LL.SideWindow.TriggerAHScan()
+        end
+    end)
+
+    btn:SetScript("OnEnter", function(self)
+        if not _G.GameTooltip then return end
+        local p = btn._play
+        if not p then return end
+        _G.GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if p.supplyKind == "CRATE" then
+            _G.GameTooltip:AddLine(string.format("%s (+%d Merchant's Favor)", p.crateName or "Waylaid Crate", p.favorReward or 0), 0, 0.9, 0.5)
+            _G.GameTooltip:AddLine(string.format("Empty Crate: %s | Best Fill: %dx %s (%s)",
+                LL.Formatter.FormatMoney(p.crateCost, true),
+                (p.bestFill and p.bestFill.quantity) or 0,
+                (p.bestFill and p.bestFill.name) or "?",
+                LL.Formatter.FormatMoney(p.fillCost, true)
+            ), 1, 1, 1)
+            _G.GameTooltip:AddLine(string.format("Total: %s  |  %s/Favor (%.1f Favor/g)",
+                LL.Formatter.FormatMoney(p.totalCost, true),
+                LL.Formatter.FormatMoney(p.costPerFavorRounded or p.costPerFavor, true),
+                p.favorPerGold or 0
+            ), 0.9, 0.9, 0.9)
+            if type(p.allFillOptions) == "table" and #p.allFillOptions > 1 then
+                _G.GameTooltip:AddLine(" ")
+                _G.GameTooltip:AddLine("All Fill Options (Cheapest First):", 1, 0.85, 0.2)
+                for idx, opt in ipairs(p.allFillOptions) do
+                    local tag = (idx == 1) and " |cff00ff88[BEST]|r" or ""
+                    _G.GameTooltip:AddLine(string.format("  %dx %s — %s (%s ea)%s",
+                        opt.quantity or 1,
+                        opt.name or "Item",
+                        LL.Formatter.FormatMoney(opt.totalCost, true),
+                        LL.Formatter.FormatMoney(opt.unitPrice, true),
+                        tag
+                    ), 0.85, 0.85, 0.85)
+                end
+            end
+            if p.faction then
+                _G.GameTooltip:AddLine(" ")
+                _G.GameTooltip:AddLine(string.format("Turn in: %s — %s", p.faction.npc or "Quartermaster", p.faction.location or ""), 0.7, 0.85, 1)
+            end
+        else
+            _G.GameTooltip:AddLine(string.format("%s (+%d Reputation)", p.writName or "Craftsman's Writ", p.repReward or 0), 0, 0.8, 1)
+            local methodLabel = (p.acquireMethod == "CRAFT") and "Craft from Mats" or "Buy on AH"
+            _G.GameTooltip:AddLine(string.format("Writ: %s | %s (%dx %s): %s",
+                LL.Formatter.FormatMoney(p.writCost, true),
+                methodLabel,
+                p.quantity or 1,
+                p.targetItemName or "Item",
+                LL.Formatter.FormatMoney(p.itemCost, true)
+            ), 1, 1, 1)
+            if p.ahItemCost and p.craftItemCost then
+                _G.GameTooltip:AddLine(string.format("Comparison: Buy AH %s vs Craft Mats %s",
+                    LL.Formatter.FormatMoney(p.ahItemCost, true),
+                    LL.Formatter.FormatMoney(p.craftItemCost, true)
+                ), 0.8, 0.9, 1)
+            end
+            _G.GameTooltip:AddLine(string.format("Total: %s  |  %s/Rep (%.1f Rep/g)",
+                LL.Formatter.FormatMoney(p.totalCost, true),
+                LL.Formatter.FormatMoney(p.costPerRepRounded or p.costPerRep, true),
+                p.repPerGold or 0
+            ), 0.9, 0.9, 0.9)
+            _G.GameTooltip:AddLine("Note: Each unique writ can be completed once per day.", 0.75, 0.75, 0.75)
+        end
+        _G.GameTooltip:AddLine(" ")
+        _G.GameTooltip:AddLine("|cff00ff88Left-Click:|r Open Shopping List & 1-Click AH Buy", 0.2, 1, 0.6)
+        _G.GameTooltip:Show()
+    end)
+
+    btn:SetScript("OnLeave", function()
+        if _G.GameTooltip then _G.GameTooltip:Hide() end
+    end)
+
+    btn.mainText = mainText
+    btn.subText = subText
+    btn.extraText = extraText
     return btn
 end
 
@@ -1021,7 +1140,7 @@ local function EnsureSideWindow()
     if sideFrame then return sideFrame end
 
     sideFrame = CreateFrame("Frame", "LL_SideWindow", _G.UIParent)
-    if sideFrame.SetSize then sideFrame:SetSize(370, 520) end
+    if sideFrame.SetSize then sideFrame:SetSize(370, 548) end
     if sideFrame.SetPoint then sideFrame:SetPoint("CENTER", _G.UIParent, "CENTER", -240, 0) end
     if sideFrame.SetFrameStrata then sideFrame:SetFrameStrata("MEDIUM") end
     if sideFrame.SetToplevel then sideFrame:SetToplevel(true) end
@@ -1068,21 +1187,55 @@ local function EnsureSideWindow()
         if _G.GameTooltip then _G.GameTooltip:Hide() end
     end)
 
+    -- Mode Tabs: [Professions] | [Supply: Crates & Writs]
+    local tabProfBtn = CreateFrame("Button", "LL_SideTabProfessions", sideFrame)
+    if tabProfBtn.SetSize then tabProfBtn:SetSize(170, 22) end
+    if tabProfBtn.SetPoint then tabProfBtn:SetPoint("TOPLEFT", sideFrame, "TOPLEFT", 12, -34) end
+    SetBackdropSafe(tabProfBtn, 0.08, 0.30, 0.42, 0.95)
+    local tabProfText = tabProfBtn.CreateFontString and tabProfBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if tabProfText then
+        if tabProfText.SetPoint then tabProfText:SetPoint("CENTER", tabProfBtn, "CENTER", 0, 0) end
+        tabProfBtn.labelText = tabProfText
+    end
+    tabProfBtn:SetScript("OnClick", function()
+        LL.SideWindow.SetTab("PROFESSIONS")
+    end)
+
+    local tabSupplyBtn = CreateFrame("Button", "LL_SideTabSupply", sideFrame)
+    if tabSupplyBtn.SetSize then tabSupplyBtn:SetSize(170, 22) end
+    if tabSupplyBtn.SetPoint then tabSupplyBtn:SetPoint("LEFT", tabProfBtn, "RIGHT", 6, 0) end
+    SetBackdropSafe(tabSupplyBtn, 0.14, 0.16, 0.20, 0.92)
+    local tabSupplyText = tabSupplyBtn.CreateFontString and tabSupplyBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if tabSupplyText then
+        if tabSupplyText.SetPoint then tabSupplyText:SetPoint("CENTER", tabSupplyBtn, "CENTER", 0, 0) end
+        tabSupplyBtn.labelText = tabSupplyText
+    end
+    tabSupplyBtn:SetScript("OnClick", function()
+        LL.SideWindow.SetTab("SUPPLY")
+    end)
+
+    -- Container for Professions tab
+    local profPanel = CreateFrame("Frame", "LL_SideProfPanel", sideFrame)
+    if profPanel.SetPoint then
+        profPanel:SetPoint("TOPLEFT", sideFrame, "TOPLEFT", 0, -28)
+        profPanel:SetPoint("BOTTOMRIGHT", sideFrame, "BOTTOMRIGHT", 0, 0)
+    end
+
     -- Row 1: Profession Selector + Recovery Mode
-    local profBtn = CreateFrame("Button", "LL_SideProfBtn", sideFrame, "UIPanelButtonTemplate")
+    local profBtn = CreateFrame("Button", "LL_SideProfBtn", profPanel, "UIPanelButtonTemplate")
     if profBtn.SetSize then profBtn:SetSize(210, 24) end
-    if profBtn.SetPoint then profBtn:SetPoint("TOPLEFT", sideFrame, "TOPLEFT", 12, -38) end
+    if profBtn.SetPoint then profBtn:SetPoint("TOPLEFT", profPanel, "TOPLEFT", 12, -38) end
     profBtn:SetScript("OnClick", CycleProfession)
 
-    local recoveryBtn = CreateFrame("Button", "LL_SideRecoveryBtn", sideFrame, "UIPanelButtonTemplate")
+    local recoveryBtn = CreateFrame("Button", "LL_SideRecoveryBtn", profPanel, "UIPanelButtonTemplate")
     if recoveryBtn.SetSize then recoveryBtn:SetSize(130, 24) end
     if recoveryBtn.SetPoint then recoveryBtn:SetPoint("LEFT", profBtn, "RIGHT", 6, 0) end
     recoveryBtn:SetScript("OnClick", CycleRecoveryMode)
 
     -- Row 2: Target Goal Selector (+5 pts | Next Tier | Custom)
-    local targetPlus5Btn = CreateFrame("Button", "LL_SideTargetPlus5Btn", sideFrame)
+    local targetPlus5Btn = CreateFrame("Button", "LL_SideTargetPlus5Btn", profPanel)
     if targetPlus5Btn.SetSize then targetPlus5Btn:SetSize(84, 22) end
-    if targetPlus5Btn.SetPoint then targetPlus5Btn:SetPoint("TOPLEFT", sideFrame, "TOPLEFT", 12, -68) end
+    if targetPlus5Btn.SetPoint then targetPlus5Btn:SetPoint("TOPLEFT", profPanel, "TOPLEFT", 12, -68) end
     SetBackdropSafe(targetPlus5Btn, 0.14, 0.16, 0.20, 0.92)
     local plus5Text = targetPlus5Btn.CreateFontString and targetPlus5Btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     if plus5Text then
@@ -1098,7 +1251,7 @@ local function EnsureSideWindow()
         LL.SideWindow.RunSearch()
     end)
 
-    local targetMilestoneBtn = CreateFrame("Button", "LL_SideTargetMilestoneBtn", sideFrame)
+    local targetMilestoneBtn = CreateFrame("Button", "LL_SideTargetMilestoneBtn", profPanel)
     if targetMilestoneBtn.SetSize then targetMilestoneBtn:SetSize(128, 22) end
     if targetMilestoneBtn.SetPoint then targetMilestoneBtn:SetPoint("LEFT", targetPlus5Btn, "RIGHT", 6, 0) end
     SetBackdropSafe(targetMilestoneBtn, 0.10, 0.30, 0.42, 0.95)
@@ -1116,7 +1269,7 @@ local function EnsureSideWindow()
         LL.SideWindow.RunSearch()
     end)
 
-    local targetCustomInput = CreateFrame("EditBox", "LL_SideCustomTargetInput", sideFrame, "InputBoxTemplate")
+    local targetCustomInput = CreateFrame("EditBox", "LL_SideCustomTargetInput", profPanel, "InputBoxTemplate")
     if targetCustomInput.SetSize then targetCustomInput:SetSize(52, 22) end
     if targetCustomInput.SetPoint then targetCustomInput:SetPoint("LEFT", targetMilestoneBtn, "RIGHT", 10, 0) end
     if targetCustomInput.SetAutoFocus then targetCustomInput:SetAutoFocus(false) end
@@ -1135,7 +1288,7 @@ local function EnsureSideWindow()
         if self.ClearFocus then self:ClearFocus() end
     end)
 
-    local targetApplyBtn = CreateFrame("Button", "LL_SideCustomTargetApply", sideFrame, "UIPanelButtonTemplate")
+    local targetApplyBtn = CreateFrame("Button", "LL_SideCustomTargetApply", profPanel, "UIPanelButtonTemplate")
     if targetApplyBtn.SetSize then targetApplyBtn:SetSize(64, 22) end
     if targetApplyBtn.SetPoint then targetApplyBtn:SetPoint("LEFT", targetCustomInput, "RIGHT", 4, 0) end
     if targetApplyBtn.SetText then targetApplyBtn:SetText("Set Goal") end
@@ -1155,13 +1308,13 @@ local function EnsureSideWindow()
     end)
 
     -- Row 3: Budget Input + Apply + Source/Items Indicator
-    local budgetLabel = sideFrame.CreateFontString and sideFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local budgetLabel = profPanel.CreateFontString and profPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     if budgetLabel then
-        if budgetLabel.SetPoint then budgetLabel:SetPoint("TOPLEFT", sideFrame, "TOPLEFT", 12, -98) end
+        if budgetLabel.SetPoint then budgetLabel:SetPoint("TOPLEFT", profPanel, "TOPLEFT", 12, -98) end
         if budgetLabel.SetText then budgetLabel:SetText("Budget:") end
     end
 
-    local budgetInput = CreateFrame("EditBox", "LL_SideBudgetInput", sideFrame, "InputBoxTemplate")
+    local budgetInput = CreateFrame("EditBox", "LL_SideBudgetInput", profPanel, "InputBoxTemplate")
     if budgetInput.SetSize then budgetInput:SetSize(84, 22) end
     if budgetInput.SetPoint then budgetInput:SetPoint("LEFT", budgetLabel, "RIGHT", 8, 0) end
     if budgetInput.SetAutoFocus then budgetInput:SetAutoFocus(false) end
@@ -1170,7 +1323,7 @@ local function EnsureSideWindow()
         if self.ClearFocus then self:ClearFocus() end
     end)
 
-    local budgetApplyBtn = CreateFrame("Button", "LL_SideBudgetApplyBtn", sideFrame, "UIPanelButtonTemplate")
+    local budgetApplyBtn = CreateFrame("Button", "LL_SideBudgetApplyBtn", profPanel, "UIPanelButtonTemplate")
     if budgetApplyBtn.SetSize then budgetApplyBtn:SetSize(64, 22) end
     if budgetApplyBtn.SetPoint then budgetApplyBtn:SetPoint("LEFT", budgetInput, "RIGHT", 6, 0) end
     if budgetApplyBtn.SetText then budgetApplyBtn:SetText("Apply") end
@@ -1178,15 +1331,15 @@ local function EnsureSideWindow()
         LL.SideWindow.SetBudget(budgetInput:GetText())
     end)
 
-    local budgetInfoText = sideFrame.CreateFontString and sideFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local budgetInfoText = profPanel.CreateFontString and profPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     if budgetInfoText then
         if budgetInfoText.SetPoint then budgetInfoText:SetPoint("LEFT", budgetApplyBtn, "RIGHT", 6, 0) end
     end
 
     -- Row 4: Find Cheapest Plays Button + Roadmap Button + Progress Bar
-    local findBtn = CreateFrame("Button", "LL_SideFindBtn", sideFrame, "UIPanelButtonTemplate")
+    local findBtn = CreateFrame("Button", "LL_SideFindBtn", profPanel, "UIPanelButtonTemplate")
     if findBtn.SetSize then findBtn:SetSize(206, 26) end
-    if findBtn.SetPoint then findBtn:SetPoint("TOPLEFT", sideFrame, "TOPLEFT", 12, -126) end
+    if findBtn.SetPoint then findBtn:SetPoint("TOPLEFT", profPanel, "TOPLEFT", 12, -126) end
     if findBtn.SetText then findBtn:SetText("Find Top 5 Plays") end
     findBtn:SetScript("OnClick", function()
         if LL.AHVerifier.IsRunning() then
@@ -1208,7 +1361,7 @@ local function EnsureSideWindow()
         LL.SideWindow.RunSearch()
     end)
 
-    local roadmapBtn = CreateFrame("Button", "LL_SideRoadmapBtn", sideFrame, "UIPanelButtonTemplate")
+    local roadmapBtn = CreateFrame("Button", "LL_SideRoadmapBtn", profPanel, "UIPanelButtonTemplate")
     if roadmapBtn.SetSize then roadmapBtn:SetSize(134, 26) end
     if roadmapBtn.SetPoint then roadmapBtn:SetPoint("LEFT", findBtn, "RIGHT", 6, 0) end
     if roadmapBtn.SetText then roadmapBtn:SetText("Milestone Path") end
@@ -1226,9 +1379,9 @@ local function EnsureSideWindow()
         LL.DetailWindow.ShowRoadmap(roadmap)
     end)
 
-    local statusBar = CreateFrame("StatusBar", "LL_SideStatusBar", sideFrame)
+    local statusBar = CreateFrame("StatusBar", "LL_SideStatusBar", profPanel)
     if statusBar.SetSize then statusBar:SetSize(346, 16) end
-    if statusBar.SetPoint then statusBar:SetPoint("TOPLEFT", sideFrame, "TOPLEFT", 12, -158) end
+    if statusBar.SetPoint then statusBar:SetPoint("TOPLEFT", profPanel, "TOPLEFT", 12, -158) end
     if statusBar.SetStatusBarTexture then statusBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar") end
     if statusBar.SetStatusBarColor then statusBar:SetStatusBarColor(0.10, 0.65, 0.90, 0.90) end
     SetBackdropSafe(statusBar, 0.12, 0.14, 0.18, 0.92)
@@ -1238,19 +1391,110 @@ local function EnsureSideWindow()
         if statusText.SetPoint then statusText:SetPoint("CENTER", statusBar, "CENTER", 0, 0) end
     end
 
-    local subBanner = sideFrame.CreateFontString and sideFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    local subBanner = profPanel.CreateFontString and profPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     if subBanner then
-        if subBanner.SetPoint then subBanner:SetPoint("TOPLEFT", sideFrame, "TOPLEFT", 12, -182) end
+        if subBanner.SetPoint then subBanner:SetPoint("TOPLEFT", profPanel, "TOPLEFT", 12, -182) end
         if subBanner.SetText then subBanner:SetText("Top 5 Plays (click for Shopping List; right-click or 'x' to snooze):") end
     end
 
     for i = 1, TOP_ROWS do
         local yOff = -202 - ((i - 1) * 58)
-        local btn = CreatePlayRowButton(sideFrame, i, yOff)
+        local btn = CreatePlayRowButton(profPanel, i, yOff)
         btn:Hide()
         playButtons[i] = btn
     end
 
+    -- Container for Supply Faction tab (Waylaid Crates & Craftsman's Writs)
+    local supplyPanel = CreateFrame("Frame", "LL_SideSupplyPanel", sideFrame)
+    if supplyPanel.SetPoint then
+        supplyPanel:SetPoint("TOPLEFT", sideFrame, "TOPLEFT", 0, -62)
+        supplyPanel:SetPoint("BOTTOMRIGHT", sideFrame, "BOTTOMRIGHT", 0, 0)
+    end
+
+    local supplyFactionText = supplyPanel.CreateFontString and supplyPanel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    if supplyFactionText then
+        if supplyFactionText.SetPoint then supplyFactionText:SetPoint("TOPLEFT", supplyPanel, "TOPLEFT", 12, -4) end
+        if supplyFactionText.SetWidth then supplyFactionText:SetWidth(346) end
+        if supplyFactionText.SetJustifyH then supplyFactionText:SetJustifyH("LEFT") end
+    end
+
+    local supplyNpcText = supplyPanel.CreateFontString and supplyPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if supplyNpcText then
+        if supplyNpcText.SetPoint then supplyNpcText:SetPoint("TOPLEFT", supplyFactionText, "BOTTOMLEFT", 0, -2) end
+        if supplyNpcText.SetWidth then supplyNpcText:SetWidth(346) end
+        if supplyNpcText.SetJustifyH then supplyNpcText:SetJustifyH("LEFT") end
+    end
+
+    local supplyRefreshBtn = CreateFrame("Button", "LL_SideSupplyRefreshBtn", supplyPanel, "UIPanelButtonTemplate")
+    if supplyRefreshBtn.SetSize then supplyRefreshBtn:SetSize(216, 24) end
+    if supplyRefreshBtn.SetPoint then supplyRefreshBtn:SetPoint("TOPLEFT", supplyPanel, "TOPLEFT", 12, -40) end
+    if supplyRefreshBtn.SetText then supplyRefreshBtn:SetText("Calculate Best Crates & Writs") end
+    supplyRefreshBtn:SetScript("OnClick", function()
+        local dataStatus = (LL.GetAHDataStatus and LL.GetAHDataStatus()) or "FRESH"
+        if dataStatus == "NO_DATA" then
+            LL.SideWindow.TriggerAHScan()
+            return
+        end
+        LL.SideWindow.RunSupplySearch()
+    end)
+
+    local supplyStatusText = supplyPanel.CreateFontString and supplyPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if supplyStatusText then
+        if supplyStatusText.SetPoint then supplyStatusText:SetPoint("LEFT", supplyRefreshBtn, "RIGHT", 8, 0) end
+        if supplyStatusText.SetWidth then supplyStatusText:SetWidth(122) end
+        if supplyStatusText.SetJustifyH then supplyStatusText:SetJustifyH("LEFT") end
+    end
+
+    local supplyCrateBanner = supplyPanel.CreateFontString and supplyPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    if supplyCrateBanner then
+        if supplyCrateBanner.SetPoint then supplyCrateBanner:SetPoint("TOPLEFT", supplyPanel, "TOPLEFT", 12, -74) end
+        if supplyCrateBanner.SetText then supplyCrateBanner:SetText("|cff00ff88Top 2 Waylaid Crates (Best Merchant's Favor / Cost):|r") end
+    end
+
+    for i = 1, SUPPLY_TOP_ROWS do
+        local yOff = -92 - ((i - 1) * 68)
+        local btn = CreateSupplyRowButton(supplyPanel, "LL_SideCrateBtn" .. i, yOff)
+        btn:Hide()
+        supplyCrateButtons[i] = btn
+    end
+
+    local supplyWritBanner = supplyPanel.CreateFontString and supplyPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    if supplyWritBanner then
+        if supplyWritBanner.SetPoint then supplyWritBanner:SetPoint("TOPLEFT", supplyPanel, "TOPLEFT", 12, -238) end
+        if supplyWritBanner.SetText then supplyWritBanner:SetText("|cff00ccffTop 2 Craftsman's Writs (Best Reputation / Cost):|r") end
+    end
+
+    for i = 1, SUPPLY_TOP_ROWS do
+        local yOff = -256 - ((i - 1) * 68)
+        local btn = CreateSupplyRowButton(supplyPanel, "LL_SideWritBtn" .. i, yOff)
+        btn:Hide()
+        supplyWritButtons[i] = btn
+    end
+
+    local supplyHintText = supplyPanel.CreateFontString and supplyPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if supplyHintText then
+        if supplyHintText.SetPoint then supplyHintText:SetPoint("TOPLEFT", supplyPanel, "TOPLEFT", 12, -398) end
+        if supplyHintText.SetWidth then supplyHintText:SetWidth(346) end
+        if supplyHintText.SetJustifyH then supplyHintText:SetJustifyH("LEFT") end
+        if supplyHintText.SetText then
+            supplyHintText:SetText("|cffaaaaaaTip: Hover any crate to compare all fill materials. Click to open Shopping List.|r")
+        end
+    end
+
+    supplyPanel:Hide()
+
+    sideFrame.tabProfBtn = tabProfBtn
+    sideFrame.tabSupplyBtn = tabSupplyBtn
+    sideFrame.profPanel = profPanel
+    sideFrame.supplyPanel = supplyPanel
+    sideFrame.supplyFactionText = supplyFactionText
+    sideFrame.supplyNpcText = supplyNpcText
+    sideFrame.supplyRefreshBtn = supplyRefreshBtn
+    sideFrame.supplyStatusText = supplyStatusText
+    sideFrame.supplyCrateBanner = supplyCrateBanner
+    sideFrame.supplyWritBanner = supplyWritBanner
+    sideFrame.supplyCrateButtons = supplyCrateButtons
+    sideFrame.supplyWritButtons = supplyWritButtons
     sideFrame.settingsBtn = settingsBtn
     sideFrame.profBtn = profBtn
     sideFrame.recoveryBtn = recoveryBtn
@@ -1333,10 +1577,215 @@ function LL.SideWindow.RefreshIfShown()
     end
 end
 
+function LL.SideWindow.GetTab()
+    return activeSideTab
+end
+
+function LL.SideWindow.SetTab(tabName)
+    local normalized = (type(tabName) == "string" and tabName:upper()) or "PROFESSIONS"
+    if normalized == "SUPPLY" or normalized == "CRATES" or normalized == "WRITS" or normalized == "FACTION" then
+        activeSideTab = "SUPPLY"
+        if LL.SupplyEngine and LL.SupplyEngine.FindTopSupplyPlays then
+            local dataStatus = (LL.GetAHDataStatus and LL.GetAHDataStatus()) or "FRESH"
+            if dataStatus ~= "NO_DATA" then
+                LL.SupplyEngine.FindTopSupplyPlays({ enforceBudget = true })
+            end
+        end
+    else
+        activeSideTab = "PROFESSIONS"
+    end
+    LL.SideWindow.Refresh()
+    return activeSideTab
+end
+
+function LL.SideWindow.RunSupplySearch(options)
+    EnsureSideWindow()
+    local opts = {}
+    if type(options) == "table" then
+        for k, v in pairs(options) do opts[k] = v end
+    end
+    if opts.enforceBudget == nil then
+        opts.enforceBudget = true
+    end
+    local result = LL.SupplyEngine and LL.SupplyEngine.FindTopSupplyPlays and LL.SupplyEngine.FindTopSupplyPlays(opts)
+        or { crates = {}, writs = {}, evaluatedCrateCount = 0, evaluatedWritCount = 0 }
+    LL.SideWindow.Refresh()
+    return result
+end
+
+local function RefreshSupplyTab(frame, dataStatus, dataInfo)
+    local factionInfo = (LL.SupplyDatabase and LL.SupplyDatabase.GetPlayerFactionInfo and LL.SupplyDatabase.GetPlayerFactionInfo())
+        or { name = "Azeroth Commerce Authority", npc = "Marcy Baker", location = "Three Corners, Redridge Mountains (11, 72)" }
+
+    if frame.supplyFactionText then
+        frame.supplyFactionText:SetText(string.format("|cff00ccff%s|r", factionInfo.name))
+    end
+    if frame.supplyNpcText then
+        frame.supplyNpcText:SetText(string.format("|cffaaaaaaTurn-in: %s — %s|r", factionInfo.npc or "", factionInfo.location or ""))
+    end
+
+    if dataStatus == "NO_DATA" or dataStatus == "STALE" then
+        local ahOpen = LL.AHVerifier and LL.AHVerifier.IsAuctionHouseOpen and LL.AHVerifier.IsAuctionHouseOpen()
+        if frame.supplyRefreshBtn then
+            frame.supplyRefreshBtn:SetText(ahOpen and "Scan AH Now" or "AH Scan Needed")
+        end
+        if frame.supplyStatusText then
+            frame.supplyStatusText:SetText(dataStatus == "NO_DATA" and "|cffffcc00No AH Data|r" or ("|cffff9900Stale (" .. (dataInfo.ageText or "24h+") .. ")|r"))
+        end
+        for i = 1, SUPPLY_TOP_ROWS do
+            local cb = supplyCrateButtons[i]
+            if cb then
+                cb._play = nil
+                cb._needsAHScan = (i == 1)
+                if i == 1 then
+                    cb:Show()
+                    cb.mainText:SetText("|cffffcc00Auction House Scan Required|r")
+                    cb.subText:SetText("Run a PCF or Auctionator AH scan to price Waylaid Crates & fill mats.")
+                    cb.extraText:SetText("")
+                else
+                    cb:Hide()
+                end
+            end
+            local wb = supplyWritButtons[i]
+            if wb then
+                wb._play = nil
+                wb._needsAHScan = false
+                wb:Hide()
+            end
+        end
+        return
+    end
+
+    local supply = LevelingLad_DB and LevelingLad_DB.lastSupplyPlays
+    if not supply and LL.SupplyEngine and LL.SupplyEngine.FindTopSupplyPlays then
+        supply = LL.SupplyEngine.FindTopSupplyPlays({ enforceBudget = true })
+    end
+    supply = supply or { crates = {}, writs = {}, evaluatedCrateCount = 0, evaluatedWritCount = 0 }
+
+    if frame.supplyRefreshBtn then
+        frame.supplyRefreshBtn:SetText("Calculate Best Crates & Writs")
+    end
+    if frame.supplyStatusText then
+        local src = (dataInfo and dataInfo.activeSource and dataInfo.activeSource ~= "None") and dataInfo.activeSource or "AH"
+        frame.supplyStatusText:SetText(string.format("|cff00ff88%dC / %dW (%s)|r",
+            supply.evaluatedCrateCount or #(supply.crates or {}),
+            supply.evaluatedWritCount or #(supply.writs or {}),
+            src
+        ))
+    end
+
+    local crates = supply.crates or {}
+    for i = 1, SUPPLY_TOP_ROWS do
+        local btn = supplyCrateButtons[i]
+        local play = crates[i]
+        if btn then
+            if play then
+                btn._play = play
+                btn._needsAHScan = false
+                btn:Show()
+                btn.mainText:SetText(string.format("#%d %s  |cff00ff88+%d Favor|r",
+                    i, play.outputLink or play.crateName, play.favorReward or 0))
+                local fillName = (play.bestFill and play.bestFill.name) or "Material"
+                local fillQty = (play.bestFill and play.bestFill.quantity) or 0
+                btn.subText:SetText(string.format("Fill: |cffffd100%dx %s|r (%s) + Crate (%s) = %s",
+                    fillQty, fillName,
+                    LL.Formatter.FormatMoney(play.fillCost, true),
+                    LL.Formatter.FormatMoney(play.crateCost, true),
+                    LL.Formatter.FormatMoney(play.totalCost, true)
+                ))
+                btn.extraText:SetText(string.format("|cff00ff88%s/Favor|r (%.1f Favor/g)  — |cff88ccffClick for Shopping List|r",
+                    LL.Formatter.FormatMoney(play.costPerFavorRounded or play.costPerFavor, true),
+                    play.favorPerGold or 0
+                ))
+            else
+                btn._play = nil
+                btn._needsAHScan = false
+                if i == 1 and #crates == 0 then
+                    btn:Show()
+                    btn.mainText:SetText("|cffaaaaaaNo priced Waylaid Crates found in AH scan.|r")
+                    btn.subText:SetText("Check budget cap or scan AH for Waylaid Crates & materials.")
+                    btn.extraText:SetText("")
+                else
+                    btn:Hide()
+                end
+            end
+        end
+    end
+
+    local writs = supply.writs or {}
+    for i = 1, SUPPLY_TOP_ROWS do
+        local btn = supplyWritButtons[i]
+        local play = writs[i]
+        if btn then
+            if play then
+                btn._play = play
+                btn._needsAHScan = false
+                btn:Show()
+                btn.mainText:SetText(string.format("#%d %s  |cff00ccff+%d Rep|r",
+                    i, play.outputLink or play.writName, play.repReward or 0))
+                local methodTag = (play.acquireMethod == "CRAFT") and "Craft" or "Buy"
+                btn.subText:SetText(string.format("%s |cffffd100%dx %s|r (%s) + Writ (%s) = %s",
+                    methodTag,
+                    play.quantity or 1,
+                    play.targetItemName or "Item",
+                    LL.Formatter.FormatMoney(play.itemCost, true),
+                    LL.Formatter.FormatMoney(play.writCost, true),
+                    LL.Formatter.FormatMoney(play.totalCost, true)
+                ))
+                btn.extraText:SetText(string.format("|cff00ccff%s/Rep|r (%.1f Rep/g) [%s]  — |cff88ccffShopping List|r",
+                    LL.Formatter.FormatMoney(play.costPerRepRounded or play.costPerRep, true),
+                    play.repPerGold or 0,
+                    play.tier or "Writ"
+                ))
+            else
+                btn._play = nil
+                btn._needsAHScan = false
+                if i == 1 and #writs == 0 then
+                    btn:Show()
+                    btn.mainText:SetText("|cffaaaaaaNo priced Craftsman's Writs found in AH scan.|r")
+                    btn.subText:SetText("Check budget cap or scan AH for Craftsman's Writs & items.")
+                    btn.extraText:SetText("")
+                else
+                    btn:Hide()
+                end
+            end
+        end
+    end
+end
+
 function LL.SideWindow.Refresh()
     local frame = EnsureSideWindow()
     HookPCFScanButtonIfAvailable()
     LL.SideWindow.RefreshSettingsControls()
+
+    local isSupply = (activeSideTab == "SUPPLY")
+    if frame.tabProfBtn then
+        local txt = (not isSupply) and "|cff00ff88[Professions]|r" or "|cffaaaaaaProfessions|r"
+        frame.tabProfBtn:SetText(txt)
+        if frame.tabProfBtn.labelText then frame.tabProfBtn.labelText:SetText(txt) end
+        SetBtnBgColor(frame.tabProfBtn, (not isSupply) and 0.08 or 0.14, (not isSupply) and 0.30 or 0.16, (not isSupply) and 0.42 or 0.20, 0.95)
+    end
+    if frame.tabSupplyBtn then
+        local txt = isSupply and "|cff00ff88[Supply: Crates & Writs]|r" or "|cffaaaaaaSupply: Crates & Writs|r"
+        frame.tabSupplyBtn:SetText(txt)
+        if frame.tabSupplyBtn.labelText then frame.tabSupplyBtn.labelText:SetText(txt) end
+        SetBtnBgColor(frame.tabSupplyBtn, isSupply and 0.08 or 0.14, isSupply and 0.30 or 0.16, isSupply and 0.42 or 0.20, 0.95)
+    end
+    if frame.profPanel then
+        if isSupply then frame.profPanel:Hide() else frame.profPanel:Show() end
+    end
+    if frame.supplyPanel then
+        if isSupply then frame.supplyPanel:Show() else frame.supplyPanel:Hide() end
+    end
+
+    if isSupply then
+        local dataStatus, dataInfo = "FRESH", { itemCount = 0, activeSource = "PCF", ageText = "0m" }
+        if LL.GetAHDataStatus then
+            dataStatus, dataInfo = LL.GetAHDataStatus()
+        end
+        RefreshSupplyTab(frame, dataStatus, dataInfo)
+        return
+    end
 
     local active = LL.RecipeScanner.GetActiveProfession()
     local nextTier = LL.GetNextMilestone(active.rank, active.maxRank)

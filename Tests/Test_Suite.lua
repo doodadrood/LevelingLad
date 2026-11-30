@@ -14,9 +14,11 @@ require("Config")
 require("Utils.Formatter")
 require("Data.VendorDatabase")
 require("Data.RecipeDatabase")
+require("Data.SupplyDatabase")
 require("Modules.AuctionatorSource")
 require("Modules.RecipeScanner")
 require("Modules.LevelingEngine")
+require("Modules.SupplyEngine")
 require("Modules.AHVerifier")
 require("UI.DetailWindow")
 require("UI.SideWindow")
@@ -671,6 +673,10 @@ Assert(LL.RecipeScanner.GetProfessionScanStatus(164) == "NEEDS_RESCAN"
     and _G["LL_SidePlayBtn1"].mainText:GetText():find("Open Blacksmithing to Calculate Plays") ~= nil
     and _G["LL_SidePlayBtn1"].subText:GetText():find("50 %-> 58") ~= nil,
     "When skill increased (50 -> 58) without an active TradeSkill scan, Top Plays hides stale math and prompts to open Blacksmithing")
+
+-- 17. Supply Faction Efficiency Tests (Azeroth Commerce Authority / Durotar Supply & Logistics)
+local RunSupplyTests = require("Tests.Test_SupplyEngine")
+RunSupplyTests(Assert, Mock)
 
 print("================================================================")
 print(string.format(" ALL TESTS PASSED! (%d passed, %d failed)", passed, failed))

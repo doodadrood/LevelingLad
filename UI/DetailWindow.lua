@@ -459,7 +459,77 @@ function LL.DetailWindow.RefreshIfShown()
     local liveSkill = math.max(tonumber(apiSkill) or 0, tonumber(play.liveSkill) or tonumber(play.startSkill) or 1)
     play.liveSkill = liveSkill
 
-    if play.isRoadmap then
+    if play.isSupplyPlay then
+        local factionName = (play.faction and play.faction.name) or "Supply Faction"
+        if play.supplyKind == "CRATE" then
+            if detailFrame.titleText then
+                detailFrame.titleText:SetText(string.format(
+                    "%s  |cff00ff88+%d Favor|r  |cffaaaaaa(%s)|r",
+                    play.outputLink or play.crateName or "Waylaid Crate",
+                    play.favorReward or 0,
+                    play.tier or "Crate"
+                ))
+            end
+            if detailFrame.metricsText then
+                local fillLabel = play.bestFill and string.format("%dx %s", play.bestFill.quantity or 1, play.bestFill.name or "Material") or "Fill"
+                detailFrame.metricsText:SetText(string.format(
+                    "Crate: %s  |  %s: %s  |  Total: %s  |  %s/Favor",
+                    LL.Formatter.FormatMoney(play.crateCost, true),
+                    fillLabel,
+                    LL.Formatter.FormatMoney(play.fillCost, true),
+                    LL.Formatter.FormatMoney(play.totalCost, true),
+                    LL.Formatter.FormatMoney(play.costPerFavorRounded or play.costPerFavor, true)
+                ))
+            end
+        else
+            local methodLabel = (play.acquireMethod == "CRAFT") and "Craft" or "Buy"
+            if detailFrame.titleText then
+                detailFrame.titleText:SetText(string.format(
+                    "%s  |cff00ccff+%d Rep|r  |cffaaaaaa(%s)|r",
+                    play.outputLink or play.writName or "Craftsman's Writ",
+                    play.repReward or 0,
+                    play.tier or "Writ"
+                ))
+            end
+            if detailFrame.metricsText then
+                detailFrame.metricsText:SetText(string.format(
+                    "Writ: %s  |  %s Item: %s  |  Total: %s  |  %s/Rep",
+                    LL.Formatter.FormatMoney(play.writCost, true),
+                    methodLabel,
+                    LL.Formatter.FormatMoney(play.itemCost, true),
+                    LL.Formatter.FormatMoney(play.totalCost, true),
+                    LL.Formatter.FormatMoney(play.costPerRepRounded or play.costPerRep, true)
+                ))
+            end
+        end
+        if detailFrame.alertBanner then
+            detailFrame.alertBanner:Hide()
+        end
+        if detailFrame.progressBar then
+            local totalItems = #(play.shoppingList or {})
+            local readyItems = 0
+            for _, item in ipairs(play.shoppingList or {}) do
+                if (item.remainingToBuy or 0) <= 0 then
+                    readyItems = readyItems + 1
+                end
+            end
+            detailFrame.progressBar:SetMinMaxValues(0, math.max(1, totalItems))
+            detailFrame.progressBar:SetValue(readyItems)
+            if detailFrame.progressBar.text then
+                if play.supplyKind == "CRATE" and play.faction then
+                    detailFrame.progressBar.text:SetText(string.format(
+                        "%s — Turn in: %s (%d/%d ready)",
+                        factionName, play.faction.npc or "Quartermaster", readyItems, totalItems
+                    ))
+                else
+                    detailFrame.progressBar.text:SetText(string.format(
+                        "%s — %d/%d shopping items ready",
+                        factionName, readyItems, totalItems
+                    ))
+                end
+            end
+        end
+    elseif play.isRoadmap then
         if detailFrame.titleText then
             detailFrame.titleText:SetText(string.format(
                 "|cff00ccff%s Roadmap:|r Skill %d -> %d (%d steps)",
@@ -504,47 +574,49 @@ function LL.DetailWindow.RefreshIfShown()
         end
     end
 
-    local targetSkill = play.isRoadmap and play.reachedSkill or play.targetSkill or liveSkill
-    local startSkill = play.startSkill or 1
-    local goalReached = (liveSkill >= targetSkill and targetSkill > startSkill) or (play.goalReached == true)
+    if not play.isSupplyPlay then
+        local targetSkill = play.isRoadmap and play.reachedSkill or play.targetSkill or liveSkill
+        local startSkill = play.startSkill or 1
+        local goalReached = (liveSkill >= targetSkill and targetSkill > startSkill) or (play.goalReached == true)
 
-    if detailFrame.alertBanner then
-        if goalReached then
-            SetRowBgColor(detailFrame.alertBanner, 0.08, 0.34, 0.16, 0.96)
-            detailFrame.alertBanner.text:SetText(string.format("|cff00ff88Goal reached (Skill %d)! Stop crafting to save remaining mats.|r", liveSkill))
-            detailFrame.alertBanner:Show()
-        elseif play.circuitBreakerNotice then
-            SetRowBgColor(detailFrame.alertBanner, 0.36, 0.14, 0.10, 0.96)
-            detailFrame.alertBanner.text:SetText("|cffff6644AH Spike Alert:|r " .. play.circuitBreakerNotice)
-            detailFrame.alertBanner:Show()
-        elseif play.handoff then
-            SetRowBgColor(detailFrame.alertBanner, 0.28, 0.20, 0.07, 0.96)
-            detailFrame.alertBanner.text:SetText(string.format(
-                "|cffffcc00Stop at Skill %d!|r Visit %s for |cff00ccff[%s]|r (cheaper than continuing).",
-                play.handoff.atSkill,
-                play.handoff.source or "Trainer",
-                play.handoff.nextRecipeName or "Next Recipe"
-            ))
-            detailFrame.alertBanner:Show()
-        elseif play.budgetExhausted or play.budgetCapped then
-            SetRowBgColor(detailFrame.alertBanner, 0.30, 0.18, 0.08, 0.96)
-            detailFrame.alertBanner.text:SetText("|cffffaa00Budget Cap Active:|r Capped craft count to stay strictly within your gold budget.")
-            detailFrame.alertBanner:Show()
-        else
-            detailFrame.alertBanner:Hide()
+        if detailFrame.alertBanner then
+            if goalReached then
+                SetRowBgColor(detailFrame.alertBanner, 0.08, 0.34, 0.16, 0.96)
+                detailFrame.alertBanner.text:SetText(string.format("|cff00ff88Goal reached (Skill %d)! Stop crafting to save remaining mats.|r", liveSkill))
+                detailFrame.alertBanner:Show()
+            elseif play.circuitBreakerNotice then
+                SetRowBgColor(detailFrame.alertBanner, 0.36, 0.14, 0.10, 0.96)
+                detailFrame.alertBanner.text:SetText("|cffff6644AH Spike Alert:|r " .. play.circuitBreakerNotice)
+                detailFrame.alertBanner:Show()
+            elseif play.handoff then
+                SetRowBgColor(detailFrame.alertBanner, 0.28, 0.20, 0.07, 0.96)
+                detailFrame.alertBanner.text:SetText(string.format(
+                    "|cffffcc00Stop at Skill %d!|r Visit %s for |cff00ccff[%s]|r (cheaper than continuing).",
+                    play.handoff.atSkill,
+                    play.handoff.source or "Trainer",
+                    play.handoff.nextRecipeName or "Next Recipe"
+                ))
+                detailFrame.alertBanner:Show()
+            elseif play.budgetExhausted or play.budgetCapped then
+                SetRowBgColor(detailFrame.alertBanner, 0.30, 0.18, 0.08, 0.96)
+                detailFrame.alertBanner.text:SetText("|cffffaa00Budget Cap Active:|r Capped craft count to stay strictly within your gold budget.")
+                detailFrame.alertBanner:Show()
+            else
+                detailFrame.alertBanner:Hide()
+            end
         end
-    end
 
-    if detailFrame.progressBar then
-        local totalDelta = math.max(1, targetSkill - startSkill)
-        local gained = math.max(0, math.min(totalDelta, liveSkill - startSkill))
-        detailFrame.progressBar:SetMinMaxValues(0, totalDelta)
-        detailFrame.progressBar:SetValue(gained)
-        if detailFrame.progressBar.text then
-            detailFrame.progressBar.text:SetText(string.format(
-                "Skill Progress: %d / %d  (+%d / +%d pts)",
-                liveSkill, targetSkill, gained, totalDelta
-            ))
+        if detailFrame.progressBar then
+            local totalDelta = math.max(1, targetSkill - startSkill)
+            local gained = math.max(0, math.min(totalDelta, liveSkill - startSkill))
+            detailFrame.progressBar:SetMinMaxValues(0, totalDelta)
+            detailFrame.progressBar:SetValue(gained)
+            if detailFrame.progressBar.text then
+                detailFrame.progressBar.text:SetText(string.format(
+                    "Skill Progress: %d / %d  (+%d / +%d pts)",
+                    liveSkill, targetSkill, gained, totalDelta
+                ))
+            end
         end
     end
 

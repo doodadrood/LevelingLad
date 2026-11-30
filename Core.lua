@@ -15,6 +15,18 @@ function LL_API.PlanMilestonePath(professionOrLine, startSkill, targetSkill, opt
     return LL.LevelingEngine.PlanMilestonePath(professionOrLine, startSkill, targetSkill, options)
 end
 
+function LL_API.FindTopSupplyPlays(options)
+    return LL.SupplyEngine and LL.SupplyEngine.FindTopSupplyPlays(options)
+end
+
+function LL_API.FindTopWaylaidCrates(options)
+    return LL.SupplyEngine and LL.SupplyEngine.FindTopWaylaidCrates(options)
+end
+
+function LL_API.FindTopCraftsmanWrits(options)
+    return LL.SupplyEngine and LL.SupplyEngine.FindTopCraftsmanWrits(options)
+end
+
 function LL_API.ShowPlay(indexOrPlay)
     if type(indexOrPlay) == "number" then
         local plays = LevelingLad_DB and LevelingLad_DB.lastTopPlays
@@ -191,6 +203,29 @@ local function RegisterSlashCommands()
             else
                 print("|cffff5555[Leveling Lad]|r Unknown profession. Try: blacksmithing, tailoring, leatherworking, alchemy, engineering, cooking, enchanting, first aid.")
             end
+        elseif cmd == "supply" or cmd == "crates" or cmd == "writs" or cmd == "faction" then
+            LL.SideWindow.SetTab("SUPPLY")
+            local result = LL.SideWindow.RunSupplySearch()
+            local factionName = (result and result.faction and result.faction.name) or "Supply Faction"
+            print(string.format("|cff00ccff[Leveling Lad]|r %s — Best Supply Plays:", factionName))
+            local crates = (result and result.crates) or {}
+            if #crates > 0 then
+                print("  |cff00ff88Top Waylaid Crates (Merchant's Favor / Cost):|r")
+                for i, p in ipairs(crates) do
+                    print("    " .. LL.SupplyEngine.FormatCrateSummary(i, p))
+                end
+            else
+                print("  |cffaaaaaaNo priced Waylaid Crates found in AH scan.|r")
+            end
+            local writs = (result and result.writs) or {}
+            if #writs > 0 then
+                print("  |cff00ccffTop Craftsman's Writs (Reputation / Cost):|r")
+                for i, p in ipairs(writs) do
+                    print("    " .. LL.SupplyEngine.FormatWritSummary(i, p))
+                end
+            else
+                print("  |cffaaaaaaNo priced Craftsman's Writs found in AH scan.|r")
+            end
         elseif cmd == "debug" then
             if LL.RecipeScanner and LL.RecipeScanner.DebugDump then
                 LL.RecipeScanner.DebugDump()
@@ -206,6 +241,7 @@ local function RegisterSlashCommands()
             print("|cff00ccffLeveling Lad (LL) Commands:|r")
             print("  /ll                  - Toggle the Leveling Lad AH side window")
             print("  /ll run              - Calculate and display Top 5 cheapest leveling plays")
+            print("  /ll supply           - Show Top 2 Waylaid Crates (Favor) & Top 2 Craftsman's Writs (Rep)")
             print("  /ll roadmap [target] - Plan a multi-step milestone path (e.g. 1->75)")
             print("  /ll detail N         - Open the shopping & crafting tracker for play #1-#5")
             print("  /ll options          - Open Options, Price Source & Snoozed Plays panel")

@@ -15,9 +15,11 @@ Config.lua
 Utils/Formatter.lua
 Data/VendorDatabase.lua
 Data/RecipeDatabase.lua
+Data/SupplyDatabase.lua
 Modules/AuctionatorSource.lua
 Modules/RecipeScanner.lua
 Modules/LevelingEngine.lua
+Modules/SupplyEngine.lua
 Modules/AHVerifier.lua
 UI/DetailWindow.lua
 UI/SideWindow.lua
